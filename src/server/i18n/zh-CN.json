@@ -36,14 +36,12 @@
 
   "home.usage.title": "快速开始",
   "home.usage.p1": "粘贴任意仓库地址，点击「生成摘要」。",
-  "home.usage.p2": "你也可以把任意 GitHub 地址中的 github.com 换成 repoingest.top 直接访问。",
   "home.usage.try": "试试示例仓库：",
   "home.cta2.title": "准备好开始了吗？",
   "home.cta2.button": "打开工具",
 
   "app.title1": "对提示词友好",
   "app.title2": "的代码库",
-  "app.note": "你也可以把任意 GitHub 地址中的 github.com 换成 repoingest.top 直接访问。",
 
   "form.placeholder": "https://github.com/...",
   "form.submit": "生成摘要",

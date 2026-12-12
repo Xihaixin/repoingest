@@ -55,29 +55,6 @@
         </div>
     </section>
 
-    {# ── Quick start ──────────────────────────────────────────────── #}
-    <section class="mb-12">
-        <div class="relative">
-            <div class="w-full h-full absolute inset-0 bg-gray-900 rounded-xl translate-y-[0.2rem] translate-x-[0.2rem]"></div>
-            <div class="rounded-xl relative z-10 p-8 sm:p-10 border-[3px] border-gray-900 bg-[#fff4da]">
-                <h2 class="text-2xl font-bold tracking-tight mb-4">{{ t('home.usage.title') }}</h2>
-                <ol class="list-decimal list-inside space-y-2 text-gray-800">
-                    <li>{{ t('home.usage.p1') }}</li>
-                    <li>{{ t('home.usage.p2') }}</li>
-                </ol>
-                <p class="opacity-70 mb-2 mt-6">{{ t('home.usage.try') }}</p>
-                <div class="flex flex-wrap gap-2">
-                    {% for example in examples %}
-                        <a href="/app?repo={{ example.url }}"
-                           class="px-4 py-1 bg-[#EBDBB7] hover:bg-[#FFC480] text-gray-900 rounded transition-colors duration-200 border-[3px] border-gray-900 hover:-translate-y-px hover:-translate-x-px">
-                            {{ example.name }}
-                        </a>
-                    {% endfor %}
-                </div>
-            </div>
-        </div>
-    </section>
-
     {# ── Final CTA ────────────────────────────────────────────────── #}
     <section class="text-center">
         <h2 class="text-2xl sm:text-3xl font-bold tracking-tight mb-6">{{ t('home.cta2.title') }}</h2>

@@ -36,14 +36,12 @@
 
   "home.usage.title": "Quick start",
   "home.usage.p1": "Paste any repository URL and click Ingest.",
-  "home.usage.p2": "You can also replace 'github.com' with 'repoingest.top' in any GitHub URL.",
   "home.usage.try": "Try an example:",
   "home.cta2.title": "Ready to get started?",
   "home.cta2.button": "Open the app",
 
   "app.title1": "Prompt-friendly",
   "app.title2": "codebase",
-  "app.note": "You can also replace 'github.com' with 'repoingest.top' in any GitHub URL.",
 
   "form.placeholder": "https://github.com/...",
   "form.submit": "Ingest",
