@@ -3,8 +3,11 @@
 import asyncio
 import datetime
 import math
+import os
 import platform
 import shutil
+import stat
+import sys
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -168,6 +171,32 @@ async def _remove_old_repositories():
         await asyncio.sleep(60)
 
 
+def _rmtree_error_handler(func, path, exc):
+    """rmtree 错误回调：去掉只读属性后重试。
+
+    解决 Windows 下 git 对象为只读文件、shutil.rmtree 直接失败的问题。
+    同时兼容 Python 3.12+ 的 ``onexc`` 与 3.11 的 ``onerror`` 两种签名。
+    """
+    if isinstance(exc, tuple):  # onerror 传入的是 (type, value, tb)
+        exc = exc[1]
+    if isinstance(exc, PermissionError):
+        try:
+            os.chmod(path, stat.S_IWRITE)  # 清除 Windows 只读位
+            func(path)  # 用原操作重试
+            return
+        except OSError:
+            pass  # 重试仍失败则走下面的 raise
+    raise exc
+
+
+def _rmtree(path: Path) -> None:
+    """跨 3.11/3.12+ 的强制删除目录，自动处理只读文件。"""
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_rmtree_error_handler)
+    else:
+        shutil.rmtree(path, onerror=_rmtree_error_handler)
+
+
 async def _process_folder(folder: Path) -> None:
     """
     处理单个文件夹的删除与日志记录。
@@ -202,7 +231,7 @@ async def _process_folder(folder: Path) -> None:
 
     # 删除文件夹
     try:
-        shutil.rmtree(folder)
+        _rmtree(folder)
         logger.info("Deleted old repository folder: {}", folder)
     except Exception as exc:
         logger.exception("Error deleting {}: {}", folder, exc)
