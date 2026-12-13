@@ -113,7 +113,6 @@ def _ingest_base_properties(job_id: str, ingest_request: IngestRequest) -> dict[
         "repo_slug": _repo_slug(ingest_request.input_text),
         "pattern_type": ingest_request.pattern_type.value,
         "max_file_size_kb": ingest_request.max_file_size,
-        "has_token": bool(ingest_request.token),
     }
 
 
@@ -130,7 +129,6 @@ async def _run_job(job_id: str, uid: str, ingest_request: IngestRequest) -> None
             max_file_size=ingest_request.max_file_size,
             pattern_type=ingest_request.pattern_type,
             pattern=ingest_request.pattern,
-            token=ingest_request.token,
         )
         await job_store.update(job_id, status="done", result=result.model_dump())
 

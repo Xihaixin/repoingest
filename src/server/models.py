@@ -11,7 +11,7 @@ from server.server_config import MAX_FILE_SIZE_KB
 from repoingest.utils.compat_func import removesuffix
 
 if TYPE_CHECKING:
-    from server.form_types import IntForm, OptStrForm, StrForm
+    from server.form_types import IntForm, StrForm
 
 
 class PatternType(str, Enum):
@@ -34,8 +34,6 @@ class IngestRequest(BaseModel):
         用于文件过滤的模式类型（include 或 exclude）。
     pattern : str
         用于文件过滤的 Glob/正则模式字符串。
-    token : str | None
-        用于访问私有仓库的 GitHub 个人访问令牌（PAT）。
 
     """
 
@@ -48,9 +46,6 @@ class IngestRequest(BaseModel):
     )
     pattern: str = Field(
         default="", description="Glob/regex pattern for file filtering"
-    )
-    token: str | None = Field(
-        default=None, description="GitHub PAT for private repositories"
     )
 
     @field_validator("input_text")
@@ -72,13 +67,6 @@ class IngestRequest(BaseModel):
     def str_to_int(cls, v):
         if isinstance(v, str) and v.isdigit():
             return int(v)
-        return v
-
-    @field_validator("token", mode="before")
-    @classmethod
-    def empty_str_to_none(cls, v):
-        if v == "":
-            return None
         return v
 
 
@@ -192,8 +180,6 @@ class QueryForm(BaseModel):
         查询使用的模式类型（``include`` 或 ``exclude``）。
     pattern : str
         Glob/正则模式字符串。
-    token : str | None
-        用于访问私有仓库的 GitHub 个人访问令牌（PAT）。
 
     """
 
@@ -201,7 +187,6 @@ class QueryForm(BaseModel):
     max_file_size: int
     pattern_type: str
     pattern: str
-    token: str | None = None
 
     @classmethod
     def as_form(
@@ -210,7 +195,6 @@ class QueryForm(BaseModel):
         max_file_size: IntForm,
         pattern_type: StrForm,
         pattern: StrForm,
-        token: OptStrForm,
     ) -> QueryForm:
         """从 FastAPI 表单参数创建 QueryForm。
 
@@ -224,8 +208,6 @@ class QueryForm(BaseModel):
             查询使用的模式类型（``include`` 或 ``exclude``）。
         pattern : StrForm
             Glob/正则模式字符串。
-        token : OptStrForm
-            用于访问私有仓库的 GitHub 个人访问令牌（PAT）。
 
         返回
         -------
@@ -238,5 +220,4 @@ class QueryForm(BaseModel):
             max_file_size=max_file_size,
             pattern_type=pattern_type,
             pattern=pattern,
-            token=token,
         )

@@ -31,7 +31,6 @@
   "home.features.text": "针对 LLM 优化的文本摘要",
   "home.features.token": "Token 数量估算",
   "home.features.filter": "包含 / 排除文件过滤",
-  "home.features.private": "支持私有仓库（PAT）",
   "home.features.download": "一键复制或下载摘要",
 
   "home.usage.title": "快速开始",
@@ -48,13 +47,6 @@
   "form.exclude": "排除",
   "form.include": "包含",
   "form.filesize": "包含小于：",
-  "form.private": "私有仓库",
-  "form.pat.placeholder": "个人访问令牌",
-  "form.pat.tooltip1": "PAT 不会保存在后端",
-  "form.pat.tooltip2": "仅用于一次克隆，用完即从内存清除",
-  "form.pat.tooltip3": "不进行浏览器缓存",
-  "form.pat.tooltip4": "克隆的仓库处理完成后即删除",
-  "form.gettoken": "获取 Token",
   "form.examples": "试试这些示例仓库：",
 
   "result.loading": "加载中...",
@@ -78,7 +70,6 @@
   "js.content": "文件内容",
 
   "errors.repo_not_found": "仓库不存在",
-  "errors.invalid_token": "GitHub Token 格式无效",
 
   "js.recent": "最近任务",
   "js.job.running": "处理中",

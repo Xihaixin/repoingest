@@ -180,8 +180,7 @@ function showError(msg) {
 function translateError(text) {
     const t = I18N.t.bind(I18N);
     const rules = [
-        [/repository not found/i, t('errors.repo_not_found')],
-        [/invalid github token/i, t('errors.invalid_token')]
+        [/repository not found/i, t('errors.repo_not_found')]
     ];
 
     for (const [pattern, replacement] of rules) {
@@ -411,13 +410,11 @@ function autoResume(jobs) {
 function collectFormData(form) {
     const json_data = {};
     const inputText = form.querySelector('[name="input_text"]');
-    const token = form.querySelector('[name="token"]');
     const hiddenInput = document.getElementById('max_file_size_kb');
     const patternType = document.getElementById('pattern_type');
     const pattern = document.getElementById('pattern');
 
     if (inputText) {json_data.input_text = inputText.value;}
-    if (token) {json_data.token = token.value;}
     if (hiddenInput) {json_data.max_file_size = hiddenInput.value;}
     if (patternType) {json_data.pattern_type = patternType.value;}
     if (pattern) {json_data.pattern = pattern.value;}
@@ -556,7 +553,6 @@ function handleSubmit(event, showLoadingSpinner = false) {
                     repo_host: repoHostFromInput(json_data.input_text),
                     repo_slug: repoSlugFromInput(json_data.input_text),
                     pattern_type: json_data.pattern_type,
-                    has_token: Boolean(json_data.token),
                     max_file_size_kb: Number(json_data.max_file_size) || null
                 });
                 loadRecentJobs(false);

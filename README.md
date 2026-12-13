@@ -22,7 +22,6 @@ repoingest 让「把代码库喂给大语言模型」变得简单：粘贴一个
 - **面向 LLM 的输出**：目录结构 + 文件内容 + token 估算
 - **后台任务与恢复**：提交后可离开页面，稍后回来继续查看结果（含「最近任务」列表）
 - **中英双语界面**（zh-CN / en）
-- **私有仓库支持**：可填写 GitHub Personal Access Token
 - **灵活过滤**：include / exclude 模式，文件大小阈值
 - **一键复制 / 下载**完整 digest
 - **GitHub → repoingest.top**：把仓库网址中的 `github.com` 换成 `repoingest.top`，即可快捷跳转并自动开始摄取
@@ -36,7 +35,7 @@ repoingest 让「把代码库喂给大语言模型」变得简单：粘贴一个
 2. 输入仓库地址，例如：
    - `https://github.com/Xihaixin/repoingest`
    - `Xihaixin/repoingest`
-3. 按需调整文件大小阈值与 include / exclude 过滤；私有仓库可勾选并填写 PAT
+3. 按需调整文件大小阈值与 include / exclude 过滤
 4. 提交后进入后台处理，可离开页面，稍后回来在「最近任务」中继续查看
 5. 结果支持分别或整体**复制 / 下载**
 
@@ -132,6 +131,17 @@ uvicorn server.main:app --host 127.0.0.1 --port 8001
 - `ALLOWED_HOSTS` 需包含你的域名
 - 完整流程见 [`.aidocs/06-linux-deployment-update.md`](./.aidocs/06-linux-deployment-update.md)
 
+### GitHub 克隆镜像源（国内部署）
+
+面向国内服务器时，可通过环境变量 `REPOINGEST_GITHUB_MIRRORS` 配置镜像源（逗号分隔、按优先级排列、自动兜底直连 GitHub）。支持占位符：`{url}`、`{owner}`、`{repo}`、`{owner_repo}`。
+
+```env
+# 已实测可用（2026-12-13，约 4s，按速度排序），末位自动兜底直连 GitHub
+REPOINGEST_GITHUB_MIRRORS=https://gh-proxy.com/{url},https://ghfast.top/{url}
+```
+
+克隆（`clone`）、分支列表（`ls-remote`）、仓库存在性探测都会依次尝试镜像候选，失败自动切换下一个，最后直连原地址。规范 URL 保持不变，缓存 id 与下载路径不受影响。
+
 ## 📝 日志系统
 
 日志系统基于 [Loguru](https://github.com/Delgan/loguru)，日志行均包含**完整日期与时间**（`YYYY-MM-DD HH:mm:ss.SSS`），并按天自动轮转、保留 14 天。
@@ -166,7 +176,7 @@ uvicorn server.main:app --host 127.0.0.1 --port 8001
 
 此外，前端会遵循浏览器的 Do Not Track / Global Privacy Control：开启时自动退出采集。
 
-前端以浏览器 cookie `repoingest_uid` 作为 PostHog `distinct_id`，与后端后台任务事件共用同一身份，从而构建「访问 → 提交 → 完成」的完整漏斗。分析数据不包含 token、仓库正文与完整私有 URL。
+前端以浏览器 cookie `repoingest_uid` 作为 PostHog `distinct_id`，与后端后台任务事件共用同一身份，从而构建「访问 → 提交 → 完成」的完整漏斗。分析数据不包含仓库正文与完整私有 URL。
 
 ## 🧬 项目渊源与致谢
 
@@ -186,7 +196,7 @@ repoingest 的核心仓库解析与摘要能力（位于 `src/repoingest/`，涵
 - **结构化日志**、请求级 `request_id` 溯源与慢请求告警；
 - 限流、可信主机校验、任务内存存储与清理等生产化能力；
 - **PostHog 用户行为分析**（前端 + 后端，基于统一匿名身份）；
-- 私有仓库支持、示例仓库、`github.com` → `repoingest.top` 快捷摄取等产品化功能。
+- 示例仓库、`github.com` → `repoingest.top` 快捷摄取等产品化功能。
 
 因此，repoingest 是一个独立的**衍生作品（derivative work）**，我们尊重并遵守原项目的开源许可。
 

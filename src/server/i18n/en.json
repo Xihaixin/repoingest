@@ -31,7 +31,6 @@
   "home.features.text": "LLM-optimized text digest",
   "home.features.token": "Token count estimation",
   "home.features.filter": "Include / exclude file patterns",
-  "home.features.private": "Private repositories via PAT",
   "home.features.download": "Copy or download the digest",
 
   "home.usage.title": "Quick start",
@@ -48,13 +47,6 @@
   "form.exclude": "Exclude",
   "form.include": "Include",
   "form.filesize": "Include files under:",
-  "form.private": "Private Repository",
-  "form.pat.placeholder": "Personal Access Token",
-  "form.pat.tooltip1": "PAT is never stored in the backend",
-  "form.pat.tooltip2": "Used once for cloning, then discarded from memory",
-  "form.pat.tooltip3": "No browser caching",
-  "form.pat.tooltip4": "Cloned repos are deleted after processing",
-  "form.gettoken": "Get your token",
   "form.examples": "Try these example repositories:",
 
   "result.loading": "Loading...",
@@ -78,7 +70,6 @@
   "js.content": "Files Content",
 
   "errors.repo_not_found": "Repository not found",
-  "errors.invalid_token": "Invalid GitHub token format",
 
   "js.recent": "Recent digests",
   "js.job.running": "Processing",
