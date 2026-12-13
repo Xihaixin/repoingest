@@ -1,5 +1,9 @@
 import locale
+import os
 import platform
+import shutil
+import stat
+import sys
 from typing import List
 from pathlib import Path
 
@@ -50,6 +54,31 @@ def is_text_file(path: Path) -> bool:
             return False
         
     return False
+
+def force_rmtree(path: str) -> None:
+    """删除目录，自动去除 Windows 只读属性（如 git 对象）后重试。
+
+    用于清理克隆失败残留或过期缓存；兼容 Python 3.11 的 ``onerror``
+    与 3.12+ 的 ``onexc``。
+    """
+
+    def _on_error(func, failed_path, exc):
+        if isinstance(exc, tuple):  # onerror 传入 (type, value, tb)
+            exc = exc[1]
+        if isinstance(exc, PermissionError):
+            try:
+                os.chmod(failed_path, stat.S_IWRITE)  # 清除只读位
+                func(failed_path)
+                return
+            except OSError:
+                pass
+        raise exc
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_on_error)
+    else:
+        shutil.rmtree(path, onerror=_on_error)
+
 
 def get_preferred_encodings() -> List[str]:
     """
