@@ -2,12 +2,13 @@ import asyncio
 import os
 import time
 import aiohttp
-from typing import List
+from typing import List, Optional
 
 import git
 from git import GitCommandError, RemoteProgress
 
 from repoingest.utils.logger import get_logger
+from repoingest.utils.mirror_utils import github_clone_urls
 
 logger = get_logger("git_utils")
 
@@ -39,6 +40,15 @@ class CloneProgress(RemoteProgress):
         pass  # 静默进度
 
 
+def _smart_probe_url(url: str) -> str:
+    """把仓库 URL 规范化为 Git 智能协议探测端点。"""
+    # Git 托管平台要求智能协议端点带有 ".git" 后缀；如果缺失则补上。
+    url = url.rstrip("/")
+    if not url.endswith(".git"):
+        url += ".git"
+    return f"{url}/info/refs?service=git-upload-pack"
+
+
 async def check_repo_exists(url: str) -> bool:
     """
     检查远程 Git 仓库是否存在，且可通过 HTTP(S) 访问。
@@ -46,6 +56,10 @@ async def check_repo_exists(url: str) -> bool:
     该函数探测的是 **Git 智能协议端点**（``info/refs``），而非 Web UI
     首页，这样可以对 Git 托管平台（GitHub、GitLab、Bitbucket、Gitee 等）
     给出可靠的判断结果。
+
+    对 GitHub 会按镜像候选顺序探测（见 :func:`github_clone_urls`），
+    只要任一来源明确存在即返回 ``True``；只有 **所有来源** 都返回 404
+    时才判定为不存在，避免因某个镜像未同步而误判。
 
     参数
     ----------
@@ -64,24 +78,41 @@ async def check_repo_exists(url: str) -> bool:
         当遇到意外的 HTTP 状态码（如 500、403），
         或发生网络错误导致无法完成检查时抛出。
     """
-    # ── 1. 规范化 URL ────────────────────────────────────────────────
-    # Git 托管平台要求智能协议端点带有 ".git" 后缀；如果缺失则补上。
-    url = url.rstrip("/")
-    if not url.endswith(".git"):
-        url += ".git"
-
-    # 智能协议端点
-    probe_url = f"{url}/info/refs?service=git-upload-pack"
-
-    logger.info(
-        "Probing repository existence via Git smart protocol: {}",
-        probe_url,
-    )
-
-    # 较短且可配置的超时时间：一旦超时，调用方无论如何都会回退到克隆操作，
-    # 因此过长的探测只会徒增无谓的延迟。
+    candidates = github_clone_urls(url)
     probe_timeout = _probe_timeout()
     timeout = aiohttp.ClientTimeout(total=probe_timeout)
+
+    saw_not_found = False
+    last_error: Optional[RuntimeError] = None
+
+    for base_url in candidates:
+        probe_url = _smart_probe_url(base_url)
+        logger.info(
+            "Probing repository existence via Git smart protocol: {}",
+            probe_url,
+        )
+        try:
+            exists = await _probe_repository(probe_url, timeout, probe_timeout)
+        except RuntimeError as exc:
+            last_error = exc
+            logger.warning("Repository probe via {} failed: {}", base_url, exc)
+            continue
+
+        if exists:
+            return True
+        saw_not_found = True
+
+    # 若某个来源发生网络/服务端错误，保守起见抛错（调用方会回退到 clone），
+    # 只有全部来源都明确 404 时才返回 False。
+    if last_error is not None:
+        raise last_error
+    return False
+
+
+async def _probe_repository(
+    probe_url: str, timeout: aiohttp.ClientTimeout, probe_timeout: float
+) -> bool:
+    """探测单个智能协议端点，返回是否存在。"""
     start_time = time.monotonic()
 
     try:
@@ -102,11 +133,11 @@ async def check_repo_exists(url: str) -> bool:
                     elapsed,
                 )
 
-                # ── 2. 状态码解释 ─────────────────────────────────
+                # ── 状态码解释 ─────────────────────────────────
                 # 200 OK – 智能协议端点已返回 refs
                 if status == 200:
                     logger.info(
-                        "Repository EXISTS [{}] (200, {:.2f}s)", url, elapsed
+                        "Repository EXISTS [{}] (200, {:.2f}s)", probe_url, elapsed
                     )
                     return True
 
@@ -123,7 +154,8 @@ async def check_repo_exists(url: str) -> bool:
                 # 302 Found – GitLab 常用于将私有仓库重定向到登录页
                 if status == 302:
                     logger.info(
-                        "Repository returned 302 (likely private or requires auth) [{}]", url
+                        "Repository returned 302 (likely private or requires auth) [{}]",
+                        probe_url,
                     )
                     # 无法判断仓库是"存在但私有"还是"根本不存在"。
                     # 交由调用方处理——让真正的 `git clone` 去判断。
@@ -132,14 +164,18 @@ async def check_repo_exists(url: str) -> bool:
                 # 401 / 403 – 需要认证或访问被拒绝
                 if status in (401, 403):
                     logger.warning(
-                        "Repository access denied [{}] (HTTP {}) – may be private", url, status
+                        "Repository access denied [{}] (HTTP {}) – may be private",
+                        probe_url,
+                        status,
                     )
                     return True  # 可能存在，但受保护
 
-                # 404 Not Found – 仓库确实不存在
+                # 404 Not Found – 该来源上不存在（可能镜像未同步）
                 if status == 404:
                     logger.warning(
-                        "Repository NOT FOUND [{}] (404, {:.2f}s)", url, elapsed
+                        "Repository NOT FOUND on source [{}] (404, {:.2f}s)",
+                        probe_url,
+                        elapsed,
                     )
                     return False
 
@@ -148,7 +184,7 @@ async def check_repo_exists(url: str) -> bool:
                     retry_after = response.headers.get("Retry-After", "?")
                     logger.error(
                         "Rate limited while probing [{}] (429, retry-after={})",
-                        url,
+                        probe_url,
                         retry_after,
                     )
                     raise RuntimeError(
@@ -160,60 +196,60 @@ async def check_repo_exists(url: str) -> bool:
                 if 500 <= status < 600:
                     logger.error(
                         "Git host server error [{}] (HTTP {}, {:.2f}s)",
-                        url,
+                        probe_url,
                         status,
                         elapsed,
                     )
                     raise RuntimeError(
                         f"Git host returned server error (HTTP {status}) "
-                        f"for {url}"
+                        f"for {probe_url}"
                     )
 
                 # 其他意外状态码
                 logger.error(
                     "Unexpected HTTP status {} probing [{}] ({:.2f}s)",
                     status,
-                    url,
+                    probe_url,
                     elapsed,
                 )
                 raise RuntimeError(
-                    f"Unexpected HTTP status {status} when probing {url}"
+                    f"Unexpected HTTP status {status} when probing {probe_url}"
                 )
 
     except asyncio.TimeoutError:
         elapsed = time.monotonic() - start_time
         logger.warning(
             "Timeout probing repository [{}] ({:.2f}s, timeout={}s)",
-            url,
+            probe_url,
             elapsed,
             probe_timeout,
         )
         raise RuntimeError(
-            f"Timeout while checking repository (network may be slow): {url}"
+            f"Timeout while checking repository (network may be slow): {probe_url}"
         )
 
     except aiohttp.ClientConnectorError as exc:
         elapsed = time.monotonic() - start_time
         logger.error(
             "Connection failed probing [{}] ({:.2f}s): {}",
-            url,
+            probe_url,
             elapsed,
             exc,
         )
         raise RuntimeError(
-            f"Cannot connect to Git host when checking {url}: {exc}"
+            f"Cannot connect to Git host when checking {probe_url}: {exc}"
         ) from exc
 
     except aiohttp.ClientError as exc:
         elapsed = time.monotonic() - start_time
         logger.error(
             "HTTP client error probing [{}] ({:.2f}s): {}",
-            url,
+            probe_url,
             elapsed,
             exc,
         )
         raise RuntimeError(
-            f"HTTP error while checking repository {url}: {exc}"
+            f"HTTP error while checking repository {probe_url}: {exc}"
         ) from exc
 
 
@@ -250,6 +286,8 @@ async def fetch_remote_branch_list(url: str) -> List[str]:
     """
     使用 GitPython 从远程 Git 仓库获取分支列表。
 
+    对 GitHub 会按镜像候选顺序尝试，任一来源成功即返回。
+
     参数
     ----------
     url : str
@@ -284,20 +322,27 @@ async def fetch_remote_branch_list(url: str) -> List[str]:
 
 
 def _fetch_branches(url: str) -> List[str]:
-    """使用 GitPython 获取远程分支列表的同步辅助函数。"""
-    try:
-        g = git.Git()
-        output = g.ls_remote("--heads", url)
-        logger.debug("Raw ls-remote output for {}: {} bytes", url, len(output))
-        branches = []
-        for line in output.splitlines():
-            if line.strip() and "refs/heads/" in line:
-                branch_name = line.split("refs/heads/", 1)[1]
-                branches.append(branch_name)
-        logger.debug("Parsed {} branches from ls-remote output", len(branches))
-        return branches
-    except GitCommandError as exc:
-        logger.exception(
-            "Git ls-remote failed for {}: {}", url, exc
-        )
-        raise RuntimeError(f"Failed to fetch branch list for {url}: {exc}") from exc
+    """使用 GitPython 获取远程分支列表的同步辅助函数（支持镜像回退）。"""
+    last_exc: Optional[GitCommandError] = None
+
+    for clone_url in github_clone_urls(url):
+        try:
+            g = git.Git()
+            output = g.ls_remote("--heads", clone_url)
+            logger.debug(
+                "Raw ls-remote output for {}: {} bytes", clone_url, len(output)
+            )
+            branches = []
+            for line in output.splitlines():
+                if line.strip() and "refs/heads/" in line:
+                    branch_name = line.split("refs/heads/", 1)[1]
+                    branches.append(branch_name)
+            logger.debug("Parsed {} branches from ls-remote output", len(branches))
+            return branches
+        except GitCommandError as exc:
+            last_exc = exc
+            logger.warning("Git ls-remote via {} failed: {}", clone_url, exc)
+            continue
+
+    logger.exception("Git ls-remote failed for {}: {}", url, last_exc)
+    raise RuntimeError(f"Failed to fetch branch list for {url}: {last_exc}") from last_exc

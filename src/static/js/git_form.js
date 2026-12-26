@@ -20,34 +20,11 @@ function changePattern() {
     }
 }
 
-// Show/hide the Personal-Access-Token section when the "Private repository" checkbox is toggled.
-function toggleAccessSettings() {
-    const container = document.getElementById('accessSettingsContainer');
-    const examples = document.getElementById('exampleRepositories');
-    const show = document.getElementById('showAccessSettings')?.checked;
-
-    container?.classList.toggle('hidden', !show);
-    examples?.classList.toggle('lg:mt-0', show);
-}
-
-
 
 document.addEventListener('DOMContentLoaded', () => {
-    toggleAccessSettings();
     changePattern();
-
-    const accessToggle = document.getElementById('showAccessSettings');
-
-    if (accessToggle) {
-        accessToggle.addEventListener('change', (event) => {
-            if (typeof window.track === 'function') {
-                window.track('private_repo_toggled', { enabled: event.target.checked });
-            }
-        });
-    }
 });
 
 
-// Make them available to existing inline attributes
+// Make it available to existing inline attributes
 window.changePattern = changePattern;
-window.toggleAccessSettings = toggleAccessSettings;

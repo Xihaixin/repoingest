@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from repoingest.cloning import clone_repo, validate_github_token
+from repoingest.cloning import clone_repo
 from repoingest.ingestion import ingest_query
 from repoingest.query_parsing import IngestionQuery, parse_query
 from repoingest.utils.logger import get_logger
@@ -35,7 +35,6 @@ async def process_query(
     max_file_size: int,
     pattern_type: PatternType,
     pattern: str = "",
-    token: Optional[str] = None,
     is_index: bool = False,
 ) -> IngestResponse:
     """
@@ -54,8 +53,6 @@ async def process_query(
         要使用的模式类型，为 "include" 或 "exclude"。
     pattern : str
         查询中包含或排除的模式，取决于模式类型。
-    token : str, optional
-        用于访问私有仓库的 GitHub 个人访问令牌（PAT）。
 
     返回
     -------
@@ -67,9 +64,6 @@ async def process_query(
     ValueError
         如果提供了无效的模式类型。
     """
-    if token:
-        validate_github_token(token)
-
     if pattern_type == "include":
         include_patterns = pattern
         exclude_patterns = None
