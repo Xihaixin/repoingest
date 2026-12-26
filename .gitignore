@@ -11,6 +11,9 @@ src/logs
 # my study files
 study/
 
+# project notes / 产品方向沉淀
+.project/
+
 # ignore __pycache__
 **/__pycache__/*
 

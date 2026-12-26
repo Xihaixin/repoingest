@@ -22,7 +22,6 @@ repoingest makes it easy to feed a codebase to an LLM: paste a Git repository UR
 - **LLM-friendly output**: directory structure + file contents + token estimate
 - **Background jobs with resume**: leave the page and come back later to view results (includes a "recent jobs" list)
 - **Bilingual UI** (zh-CN / en)
-- **Private repository support**: provide a GitHub Personal Access Token
 - **Flexible filtering**: include / exclude patterns and a file-size threshold
 - **One-click copy / download** of the full digest
 - **GitHub → repoingest.top**: replace `github.com` in a repository URL with `repoingest.top` to jump straight to ingestion and start it automatically
@@ -36,7 +35,7 @@ repoingest makes it easy to feed a codebase to an LLM: paste a Git repository UR
 2. Enter a repository address, for example:
    - `https://github.com/Xihaixin/repoingest`
    - `Xihaixin/repoingest`
-3. Adjust the file-size threshold and include / exclude filters as needed; for private repos, enable the option and provide a PAT
+3. Adjust the file-size threshold and include / exclude filters as needed
 4. Submit — processing runs in the background; you may leave the page and resume later from "recent jobs"
 5. Copy or download individual sections or the whole digest
 
@@ -166,7 +165,7 @@ The project integrates [PostHog](https://posthog.com) for user behavior tracking
 
 The frontend also honors the browser's Do Not Track / Global Privacy Control signals and opts out automatically when enabled.
 
-The frontend uses the `repoingest_uid` browser cookie as the PostHog `distinct_id`, sharing the same identity as backend background-job events to build a full "visit → submit → complete" funnel. Analytics data never includes tokens, repository contents, or full private URLs.
+The frontend uses the `repoingest_uid` browser cookie as the PostHog `distinct_id`, sharing the same identity as backend background-job events to build a full "visit → submit → complete" funnel. Analytics data never includes repository contents or full private URLs.
 
 ## 🧬 Origin & Acknowledgements
 
@@ -186,7 +185,7 @@ We sincerely thank the original author and community, and we retain the original
 - **structured logging**, per-request `request_id` tracing and slow-request warnings;
 - production features such as rate limiting, trusted-host validation, and an in-memory job store with cleanup;
 - **PostHog user analytics** (frontend + backend, based on a unified anonymous identity);
-- product features such as private-repo support, example repositories, and the `github.com` → `repoingest.top` quick-ingest shortcut.
+- product features such as example repositories and the `github.com` → `repoingest.top` quick-ingest shortcut.
 
 repoingest is therefore an independent **derivative work**, and we respect and comply with the original project's open-source license.
 

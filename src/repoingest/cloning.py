@@ -2,23 +2,22 @@
 import asyncio
 import contextvars
 import os
-import re
 import time
 from pathlib import Path
-from typing import Optional, Final
+from typing import Optional
 
 from git import Repo, GitCommandError
 
 from repoingest.schemas import CloneConfig
+from repoingest.utils.file_utils import force_rmtree
 from repoingest.utils.git_utils import check_repo_exists, ensure_git_installed, CloneProgress
 from repoingest.utils.logger import get_logger
+from repoingest.utils.mirror_utils import github_clone_urls
 from repoingest.utils.timeout_wrapper import async_timeout
 
 logger = get_logger("cloning")
 
 TIMEOUT: int = 300  # 较大仓库的超时时间为 5 分钟
-
-_GITHUB_PAT_PATTERN: Final[str] = r"^(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59})$"
 
 
 @async_timeout(TIMEOUT)
@@ -101,7 +100,10 @@ def _clone_repo_sync(config: CloneConfig) -> None:
     """
     使用 GitPython 克隆仓库的同步辅助函数。
     如果目标目录已存在，则跳过克隆（缓存复用）。
-    
+
+    仓库会依次尝试「GitHub 镜像候选 URL」（见 :func:`github_clone_urls`），
+    某个镜像失败后清理残留并自动切换下一个，最后兜底直连原始 URL。
+
     参数
     ----------
     config : CloneConfig
@@ -119,74 +121,94 @@ def _clone_repo_sync(config: CloneConfig) -> None:
         logger.info("Repository cache found at {}, skipping clone", local_path)
         return
 
-    try:
-        clone_kwargs = {
-            "single_branch": True,
-            "progress": CloneProgress(),
-        }
+    clone_kwargs = {
+        "single_branch": True,
+        "progress": CloneProgress(),
+    }
 
-        if not commit:
-            clone_kwargs["depth"] = 1
-            if branch and branch.lower() not in ("main", "master"):
-                clone_kwargs["branch"] = branch
+    if not commit:
+        clone_kwargs["depth"] = 1
+        if branch and branch.lower() not in ("main", "master"):
+            clone_kwargs["branch"] = branch
 
-        if partial_clone:
-            # 为稀疏检出兼容性移除 depth
-            clone_kwargs.pop("depth", None)
-            # 克隆仓库
-            repo = Repo.clone_from(url, local_path, **clone_kwargs)
-            
-            # 配置稀疏检出
-            sparse_path = subpath.lstrip("/")
-            if config.blob:
-                sparse_path = str(Path(sparse_path).parent.as_posix())
+    if partial_clone:
+        # 为稀疏检出兼容性移除 depth
+        clone_kwargs.pop("depth", None)
 
-            repo.git.sparse_checkout("set", sparse_path)
-            logger.info("Sparse checkout configured for subpath: {}", sparse_path)
-        else:
-            repo = Repo.clone_from(url, local_path, **clone_kwargs)
+    candidates = github_clone_urls(url)
+    last_exc: Optional[GitCommandError] = None
 
-        if commit:
-            repo.git.checkout(commit)
-            logger.info("Checked out commit: {}", commit)
+    for index, clone_url in enumerate(candidates):
+        try:
+            _clone_from(clone_url, config, clone_kwargs, partial_clone, subpath)
+            logger.info(
+                "Repository cloned successfully via {} to {}", clone_url, local_path
+            )
+            return
+        except GitCommandError as exc:
+            last_exc = exc
+            remaining = len(candidates) - index - 1
+            logger.warning(
+                "Clone via {} failed (exit code {}): {} ({} fallback left)",
+                clone_url,
+                getattr(exc, "status", "?"),
+                ((getattr(exc, "stderr", None) or "").strip() or exc),
+                remaining,
+            )
+            # 清理本次失败的残留，否则下次缓存复用会误判「已存在」
+            if os.path.exists(local_path):
+                try:
+                    force_rmtree(local_path)
+                except OSError as cleanup_exc:
+                    logger.warning(
+                        "Failed to clean up partial clone {}: {}",
+                        local_path,
+                        cleanup_exc,
+                    )
 
-        logger.info("Repository cloned successfully to {}", local_path)
+    # 所有候选均失败：保持原有报错语义
+    if last_exc is None:
+        raise RuntimeError(f"All clone sources failed for {url}")
 
-    except GitCommandError as exc:
-        # GitCommandError 携带 stderr —— 这是 Git 返回的实际错误
-        git_status = getattr(exc, "status", "?")
-        git_stderr = (getattr(exc, "stderr", None) or "").strip()
-        git_cmd = " ".join(getattr(exc, "command", ["git", "?"]))
+    git_status = getattr(last_exc, "status", "?")
+    git_stderr = (getattr(last_exc, "stderr", None) or "").strip()
+    git_cmd = " ".join(getattr(last_exc, "command", ["git", "?"]))
 
-        logger.error(
-            "Git operation FAILED for {} (exit code {})\n"
-            "  command: {}\n"
-            "  stderr: {}",
-            url,
-            git_status,
-            git_cmd,
-            git_stderr or "(empty — check system Git configuration)",
-        )
-        raise RuntimeError(
-            f"Git operation failed (exit code {git_status}): {git_stderr or str(exc)}"
-        ) from exc
+    logger.error(
+        "Git operation FAILED for {} after trying {} source(s) (last exit code {})\n"
+        "  command: {}\n"
+        "  stderr: {}",
+        url,
+        len(candidates),
+        git_status,
+        git_cmd,
+        git_stderr or "(empty — check system Git configuration)",
+    )
+    raise RuntimeError(
+        f"Git operation failed (exit code {git_status}): {git_stderr or str(last_exc)}"
+    ) from last_exc
 
 
-def validate_github_token(token: str) -> None:
-    """
-    校验 GitHub 个人访问令牌的格式。
+def _clone_from(
+    clone_url: str,
+    config: CloneConfig,
+    clone_kwargs: dict,
+    partial_clone: bool,
+    subpath: str,
+) -> None:
+    """从单个 URL 执行克隆（含稀疏检出与 commit 检出）。"""
+    logger.info("Cloning from {}", clone_url)
+    repo = Repo.clone_from(clone_url, config.local_path, **clone_kwargs)
 
-    参数
-    ----------
-    token : str
-        用于访问私有仓库的 GitHub 个人访问令牌（PAT）。
+    if partial_clone:
+        # 配置稀疏检出
+        sparse_path = subpath.lstrip("/")
+        if config.blob:
+            sparse_path = str(Path(sparse_path).parent.as_posix())
 
-    异常
-    ------
-    InvalidGitHubTokenError
-        如果令牌格式无效。
+        repo.git.sparse_checkout("set", sparse_path)
+        logger.info("Sparse checkout configured for subpath: {}", sparse_path)
 
-    """
-    if not re.fullmatch(_GITHUB_PAT_PATTERN, token):
-        logger.warning("Invalid GitHub token format provided")
-        raise ValueError("Invalid GitHub token format")
+    if config.commit:
+        repo.git.checkout(config.commit)
+        logger.info("Checked out commit: {}", config.commit)
